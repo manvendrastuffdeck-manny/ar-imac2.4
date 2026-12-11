@@ -12,6 +12,21 @@ AR-iMac 2.4 extends [`ar-imac2.3/`](../ar-imac2.3/README.md) with:
 
 ---
 
+## Quick Install — Copy-Paste to Your Coding Agent / Computer
+
+Paste this prompt directly into Claude Code / Codex / Antigravity inside your LK2.0 iOS repo:
+
+```text
+Fetch https://github.com/manvendrastuffdeck-manny/ar-imac2.4 (branch main) and read ar-imac2.4/README.md.
+Wire AR-iMac 2.4 into this LK2.0 iOS project:
+1. Add ar-imac2.4/swift/OpenRouterClient.swift and ar-imac2.4/swift/TryOnProvider.swift alongside OpenAIClient.swift.
+2. Add OPENROUTER_API_KEY (keep untracked) to Resources/TryOn/TryOnSecrets.plist and expose TryOnConfig.openRouterKey.
+3. Expose the TryOnImageBackend selector (.mai27, .mai27Flash, .gpt26, .gpt25) and route TryOnStore / StyleStore calls through TryOnRouter.
+4. Keep TryOnUsageLog JSONL recording + OpenRouter per-generation (/api/v1/generation?id=...) and key/master (/api/v1/key, /api/v1/activity) tracking wired as documented in ar-imac2.4/README.md. Never commit API keys or Management Keys.
+```
+
+---
+
 ## 1. Benchmark & Pricing Comparison (11 Dec 2026)
 
 Measured on complex geometric frame **PID `301216` (`John Jacobs JJ S70605`)** using 3-pose customer references (`front`, `left`, `right`) + PID catalog studio shots (`4–5` input references = `4,271–4,879` prompt tokens + `864` output image tokens):

@@ -1,10 +1,10 @@
 # AR Try-On 2.0: personalised product images
 
-> **About this repository.** This is `manvendrastuffdeck-manny/ar-imac2.3` (renamed from `ar-imac2.1` on 1 Dec 2026; old links and clones still redirect here). It continues the AR Try-On work from AR-iMac 2.1 onward. **LK2.0 app developers: start with [`ar-imac2.4/README.md`](ar-imac2.4/README.md).** It was created as a separate repo so that the original (`manvendrakumar-hub/ar-tryon-2-image-generation`) and anything already wired to it stay exactly as they were. The full history of both versions is here: the 2.0 POC in `poc/` (tag `v2.0`) and the temple-locked pipeline in `ar-imac2.1/` (tag `v2.1`). Run `bash install.sh` to choose which one to set up.
+> **About this repository.** This is `manvendrastuffdeck-manny/ar-imac2.4` (renamed from `ar-imac2.3` on 11 Dec 2026; old links and clones still redirect here). It continues the AR Try-On work from AR-iMac 2.1 onward. **LK2.0 app developers: start with [`ar-imac2.4/README.md`](ar-imac2.4/README.md).** It was created as a separate repo so that the original (`manvendrakumar-hub/ar-tryon-2-image-generation`) and anything already wired to it stay exactly as they were. The full history of both versions is here: the 2.0 POC in `poc/` (tag `v2.0`) and the temple-locked pipeline in `ar-imac2.1/` (tag `v2.1`). Run `bash install.sh` to choose which one to set up.
 
 Turn a customer's face scan into their own product photos: the exact frame (PID) on their own face, from the front and from the side, in place of the worn-by-model shots on a product page.
 
-**Showcase (results, failures, recommendation, costs):** https://ar-tryon-2-showcase.vercel.app
+**Showcase (results, failures, recommendation, costs):** https://manvendrastuffdeck-manny.github.io/ar-tryon-2-showcase/
 
 ## Versions: choose one to install
 
