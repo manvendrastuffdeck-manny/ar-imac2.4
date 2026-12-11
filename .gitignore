@@ -46,3 +46,9 @@ __pycache__/
 ar-imac2.2/out/
 ar-imac2.2/faces/
 ar-imac2.2/.env
+
+# v2.4 secrets & local outputs
+ar-imac2.4/.env
+ar-imac2.4/out/
+ar-imac2.4/faces/
+**/TryOnSecrets.plist
