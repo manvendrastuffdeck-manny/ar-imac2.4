@@ -18,7 +18,9 @@ struct OpenAIClient {
 
     /// `POST /v1/images/edits`. Returns the PNG and OpenAI's request id (kept in the manifest, as fal's was).
     /// `size` defaults to the Try On slide's size; the Style feed passes its own.
-    func edit(prompt: String, images: [String], size: (width: Int, height: Int)? = nil) async throws -> (png: Data, requestID: String) {
+    /// `model` defaults to `TryOnConfig.model`; `TryOnRouter` passes the backend's own model ID (ar-imac2.4).
+    func edit(prompt: String, images: [String], size: (width: Int, height: Int)? = nil,
+              model: String = TryOnConfig.model) async throws -> (png: Data, requestID: String) {
         guard !key.isEmpty else { throw TryOnError.noKey }
         let w = size?.width ?? TryOnConfig.imageWidth, h = size?.height ?? TryOnConfig.imageHeight
         let boundary = "lk2-\(UUID().uuidString)"
@@ -27,7 +29,7 @@ struct OpenAIClient {
         func field(_ name: String, _ value: String) {
             text("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n")
         }
-        field("model", TryOnConfig.model)
+        field("model", model)
         field("prompt", prompt)
         field("size", "\(w)x\(h)")
         field("quality", TryOnConfig.quality)

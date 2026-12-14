@@ -8,8 +8,9 @@ public enum TryOnImageBackend: Equatable, Hashable, Sendable {
     case openAI(model: String)
     case openRouterMAI(model: MAIModel)
 
-    public static let gpt25 = TryOnImageBackend.openAI(model: "gpt-image-1")
-    public static let gpt26 = TryOnImageBackend.openAI(model: "gpt-image-1.5")
+    /// OpenAI model IDs as ar-imac2.3 section 5.0 read them from `GET /v1/models` (2 Dec 2026).
+    public static let gpt25 = TryOnImageBackend.openAI(model: "gpt-image-2.5-sunburst")
+    public static let gpt26 = TryOnImageBackend.openAI(model: "gpt-image-2.6-sunburst")
     public static let mai27 = TryOnImageBackend.openRouterMAI(model: .mai27)
     public static let mai27Flash = TryOnImageBackend.openRouterMAI(model: .mai27Flash)
 
@@ -19,6 +20,10 @@ public enum TryOnImageBackend: Equatable, Hashable, Sendable {
         case .openRouterMAI(let model): return "openrouter:\(model.rawValue)"
         }
     }
+
+    /// Put this in `TryOnConfig.cacheVersion`: without it a MAI picture and a GPT picture share one cache folder,
+    /// and switching the backend serves the other model's cached photo.
+    public var cacheTag: String { id }
 
     public var displayName: String {
         switch self {
@@ -109,7 +114,7 @@ public struct TryOnRouter: Sendable {
         prompt: String,
         images: [String],
         size: (width: Int, height: Int)? = nil,
-        aspectRatio: String = "2:3",
+        aspectRatio: String? = nil,
         user: String? = nil,
         pid: String? = nil,
         pose: String? = nil
@@ -119,9 +124,7 @@ public struct TryOnRouter: Sendable {
             guard let client = openAIClient else {
                 throw TryOnError.noKey
             }
-            // Note: OpenAIClient.swift reads TryOnConfig.model; ensure TryOnConfig.model matches `model`
-            // or extend OpenAIClient.edit to take an explicit `model` parameter.
-            let (png, requestID) = try await client.edit(prompt: prompt, images: images, size: size)
+            let (png, requestID) = try await client.edit(prompt: prompt, images: images, size: size, model: model)
             let usage = TryOnUsage(
                 backend: "openai",
                 model: model,
@@ -137,13 +140,16 @@ public struct TryOnRouter: Sendable {
             guard let client = openRouterClient else {
                 throw TryOnError("OpenRouter API key missing. Add OPENROUTER_API_KEY in TryOnSecrets.plist or env.")
             }
-            // Enforce MAI 5-reference ceiling cleanly by trimming trailing duplicate refs if caller passed 6.
-            let boundedImages = Array(images.prefix(maiModel.maxInputReferences))
+            // No silent trimming: the temple view is the last image, so dropping the tail would drop the temple lock.
+            // The app sends at most 5 (side view: pose, front, product front, three-quarter, temple); the client throws above 5.
+            // Aspect: from the slide size. MAI frames a tight close-up; asked for 2:3 and shown on the 9:16 PP2 slide
+            // (which fills and crops the sides), the face covered ~86% of the visible width and the ears were cut off.
+            let w = size?.width ?? TryOnConfig.imageWidth, h = size?.height ?? TryOnConfig.imageHeight
             let (imageData, generationID, varUsage) = try await client.edit(
                 prompt: prompt,
-                images: boundedImages,
+                images: images,
                 model: maiModel,
-                aspectRatio: aspectRatio,
+                aspectRatio: aspectRatio ?? MAIAspect.closest(width: w, height: h),
                 user: user,
                 pid: pid,
                 pose: pose
@@ -151,5 +157,13 @@ public struct TryOnRouter: Sendable {
             await usageLog?.record(varUsage)
             return TryOnGenerationResult(imageData: imageData, requestID: generationID, usage: varUsage)
         }
+    }
+
+    /// The face read (Style's `FaceAttributes`). Uses OpenAI when an OpenAI key is set, else OpenRouter's
+    /// `openai/gpt-4.1-mini`, so a build with only `OPENROUTER_API_KEY` still reads the face.
+    public func vision(prompt: String, system: String, image: String) async throws -> String {
+        if let openAIClient { return try await openAIClient.vision(prompt: prompt, system: system, image: image) }
+        if let openRouterClient { return try await openRouterClient.vision(prompt: prompt, system: system, image: image) }
+        throw TryOnError.noKey
     }
 }

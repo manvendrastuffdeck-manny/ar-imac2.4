@@ -25,6 +25,22 @@ public enum MAIModel: String, CaseIterable, Codable, Sendable {
     }
 }
 
+/// The aspect ratios MAI-Image 2.7 / 2.7 Flash accept on OpenRouter (`GET /api/v1/images/models/microsoft/mai-image-2.7/endpoints`,
+/// 14 Dec 2026). There is no pixel size: a 2:3 picture comes back 768 x 1152, a 9:16 one 768 x 1365.
+public enum MAIAspect {
+    public static let supported: [(ratio: String, value: Double)] = [
+        ("1:1", 1), ("4:3", 4.0 / 3), ("3:4", 3.0 / 4), ("16:9", 16.0 / 9), ("9:16", 9.0 / 16), ("3:2", 1.5), ("2:3", 2.0 / 3),
+    ]
+
+    /// The supported ratio nearest to `width x height`, so the picture fills the app's slide with the least crop.
+    /// PP2-PHONE 1152 x 2048 -> "9:16"; PP1 Try On 1024 x 1280 (4:5, not offered) -> "3:4"; PP1 Style 1024 x 1536 -> "2:3".
+    public static func closest(width: Int, height: Int) -> String {
+        guard width > 0, height > 0 else { return "9:16" }
+        let target = log(Double(width) / Double(height))
+        return supported.min { abs(log($0.value) - target) < abs(log($1.value) - target) }!.ratio
+    }
+}
+
 public struct TryOnUsage: Codable, Sendable {
     public let timestamp: String
     public let backend: String
@@ -150,6 +166,7 @@ public struct OpenRouterActivityEntry: Codable, Sendable {
 
 public struct OpenRouterClient: Sendable {
     public static let imagesURL = URL(string: "https://openrouter.ai/api/v1/images")!
+    public static let chatURL = URL(string: "https://openrouter.ai/api/v1/chat/completions")!
     public static let generationURL = URL(string: "https://openrouter.ai/api/v1/generation")!
     public static let keyURL = URL(string: "https://openrouter.ai/api/v1/key")!
     public static let activityURL = URL(string: "https://openrouter.ai/api/v1/activity")!
@@ -175,11 +192,12 @@ public struct OpenRouterClient: Sendable {
 
     /// Calls `POST https://openrouter.ai/api/v1/images` and returns decoded image bytes,
     /// the OpenRouter `generationID` (usable with `/api/v1/generation?id=...`), and inline `TryOnUsage`.
+    /// `aspectRatio` must be one of `MAIAspect.supported`; pass `MAIAspect.closest(width:height:)` of the slide size.
     public func edit(
         prompt: String,
         images: [String],
         model: MAIModel = .mai27,
-        aspectRatio: String = "2:3",
+        aspectRatio: String = "9:16",
         user: String? = nil,
         pid: String? = nil,
         pose: String? = nil
@@ -187,6 +205,9 @@ public struct OpenRouterClient: Sendable {
         guard !key.isEmpty else { throw TryOnError.noKey }
         guard !images.isEmpty else {
             throw TryOnError("OpenRouterClient.edit requires at least 1 reference image.")
+        }
+        guard MAIAspect.supported.contains(where: { $0.ratio == aspectRatio }) else {
+            throw TryOnError("\(model.displayName) does not accept aspect_ratio \(aspectRatio).")
         }
         guard images.count <= model.maxInputReferences else {
             throw TryOnError(
@@ -220,7 +241,7 @@ public struct OpenRouterClient: Sendable {
         }
 
         let payload = try JSONSerialization.data(withJSONObject: body)
-        let (data, _) = try await sendWithRetry(url: Self.imagesURL, method: "POST", body: payload, bearer: key)
+        let (data, http) = try await sendWithRetry(url: Self.imagesURL, method: "POST", body: payload, bearer: key)
         let decoded = try JSONDecoder().decode(ImagesResponse.self, from: data)
 
         guard let item = decoded.data.first else {
@@ -240,7 +261,9 @@ public struct OpenRouterClient: Sendable {
             throw TryOnError("OpenRouter returned neither b64_json nor image url.")
         }
 
-        let generationID = decoded.id ?? ""
+        // The images endpoint sends the generation ID only in the `x-generation-id` header ("gen-img-..."):
+        // the JSON body has `created`, `data` and `usage`, no `id` (checked live 14 Dec 2026).
+        let generationID = http.value(forHTTPHeaderField: "x-generation-id") ?? decoded.id ?? ""
         let usage = TryOnUsage(
             backend: "openrouter",
             model: model.rawValue,
@@ -260,14 +283,51 @@ public struct OpenRouterClient: Sendable {
         return (imageData, generationID, usage)
     }
 
+    /// Asks a vision model about one image through OpenRouter (`POST /api/v1/chat/completions`) and returns its text.
+    /// The face read with only an OpenRouter key: same call shape as `OpenAIClient.vision`. `openai/gpt-4.1-mini`
+    /// costs about $0.0005 per read; it may wrap the JSON in ``` fences, which `FaceAttributes.parse` already skips.
+    public func vision(prompt: String, system: String, image: String, model: String = "openai/gpt-4.1-mini") async throws -> String {
+        guard !key.isEmpty else { throw TryOnError.noKey }
+        let body: [String: Any] = [
+            "model": model,
+            "temperature": 0,
+            "max_tokens": 300,
+            "messages": [
+                ["role": "system", "content": system],
+                ["role": "user", "content": [
+                    ["type": "text", "text": prompt],
+                    ["type": "image_url", "image_url": ["url": image, "detail": "low"]],
+                ]],
+            ],
+        ]
+        let payload = try JSONSerialization.data(withJSONObject: body)
+        let (data, _) = try await sendWithRetry(url: Self.chatURL, method: "POST", body: payload, bearer: key)
+        guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let msg = (j["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any],
+              let out = msg["content"] as? String else {
+            throw TryOnError("OpenRouter vision returned no text.")
+        }
+        return out
+    }
+
     /// Queries per-generation tokens, native tokens, latency, and cost (`GET /api/v1/generation?id=...`).
     public func fetchGeneration(id: String) async throws -> OpenRouterGenerationRecord {
         guard !key.isEmpty else { throw TryOnError.noKey }
         var comps = URLComponents(url: Self.generationURL, resolvingAgainstBaseURL: false)!
         comps.queryItems = [URLQueryItem(name: "id", value: id)]
         guard let url = comps.url else { throw TryOnError("Invalid generation ID.") }
-        let (data, _) = try await sendWithRetry(url: url, method: "GET", body: nil, bearer: key)
-        return try JSONDecoder().decode(Envelope<OpenRouterGenerationRecord>.self, from: data).data
+        // Right after the picture the record is not indexed yet (HTTP 404 "Generation ... not found", 14 Dec 2026):
+        // wait 3, 6, then 12 s. Better still, reconcile later from a background task or the backend.
+        var wait: UInt64 = 3
+        while true {
+            do {
+                let (data, _) = try await sendWithRetry(url: url, method: "GET", body: nil, bearer: key)
+                return try JSONDecoder().decode(Envelope<OpenRouterGenerationRecord>.self, from: data).data
+            } catch let e as TryOnError where e.message.contains("HTTP 404") && wait <= 12 {
+                try await Task.sleep(nanoseconds: wait * 1_000_000_000)
+                wait *= 2
+            }
+        }
     }
 
     /// Queries spend and remaining credit limit for the active inference API key (`GET /api/v1/key`).
