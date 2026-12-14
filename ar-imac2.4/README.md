@@ -13,13 +13,36 @@ AR-iMac 2.4 extends [`ar-imac2.3/`](../ar-imac2.3/README.md) with:
 
 ---
 
+## Choose the model — your coding agent must ask you first
+
+The same model makes all three Try On shots (front, left, right) and the Style pictures. **Your coding agent asks you which one before it writes any code** (step 0 of the Quick Install prompt), then sets `TryOnConfig.backend`.
+
+| | **(A) MAI-Image 2.7** — recommended by Manny | **(B) MAI-Image 2.7 Flash** |
+|---|---|---|
+| `TryOnConfig.backend` | **`.mai27`** | `.mai27Flash` |
+| Quality | Best: 12/12 clean frames (rim, studs, temple), sharp hardware, real skin pores | Lower: 1/12 frame tangle (PID 256691), harder under-eye / age lines |
+| Front face match (ArcFace) | 0.82 | 0.82 |
+| Cost per picture, OpenRouter (9:16) | about **$0.068** | about **$0.021** |
+| Cost per 3-shot PID, OpenRouter | about $0.20 | about $0.06 |
+| Cost per picture, Microsoft direct (rack rate) | $0.035 | $0.010 |
+| Time per picture | about 25–35 s | about 20–28 s |
+
+Measured on PID 301216 and three other PIDs (11 Dec 2026), and live on 14 Dec 2026. Switching later is one line: change `TryOnConfig.backend` and rebuild. The cache key includes the backend, so the other model's pictures are never shown.
+
+---
+
 ## Quick Install — Copy-Paste to Your Coding Agent / Computer
 
 Paste this prompt directly into Claude Code / Codex / Antigravity inside your LK2.0 iOS repo:
 
 ```text
 Fetch https://github.com/manvendrastuffdeck-manny/ar-imac2.4 (branch main) and read ar-imac2.4/README.md.
-Wire AR-iMac 2.4.1 into this LK2.0 iOS project, following section 0 of ar-imac2.4/README.md step by step:
+Wire AR-iMac 2.4.1 into this LK2.0 iOS project, following section 0 of ar-imac2.4/README.md step by step.
+0. BEFORE writing any code, STOP and ask me which model to use for all three Try On shots (front, left, right).
+   Show me the "Choose the model" table in ar-imac2.4/README.md and give me exactly these two options:
+     (A) MAI-Image 2.7 — recommended by Manny: best quality (0/12 frame errors), about $0.068 per picture on OpenRouter
+     (B) MAI-Image 2.7 Flash — about 3.3x cheaper ($0.021 per picture), lower quality (1/12 frame errors, harder under-eye lines)
+   Wait for my answer. Then set TryOnConfig.backend to .mai27 for (A) or .mai27Flash for (B). Do not pick for me.
 1. Add ar-imac2.4/swift/OpenRouterClient.swift, TryOnProvider.swift and TryOnFraming.swift, and replace OpenAIClient.swift with the 2.4 copy.
 2. Add OPENROUTER_API_KEY (keep untracked) to Resources/TryOn/TryOnSecrets.plist; add TryOnConfig.openRouterKey and TryOnConfig.backend, and put backend.cacheTag in cacheVersion.
 3. Route the Try On call (TryOnStore), the Style call (StyleStore.generate) and the face read through TryOnRouter. Do not pass aspectRatio: the router takes it from the slide size.
@@ -71,8 +94,9 @@ Wire AR-iMac 2.4.1 into this LK2.0 iOS project, following section 0 of ar-imac2.
 **Step 3. `Features/TryOn/TryOnTypes.swift`, `TryOnConfig` and `TryOnError`:**
 
 ```swift
-/// ar-imac2.4: which model makes the pictures. .mai27Flash for the catalog test, .mai27 for the precision tier.
-static let backend: TryOnImageBackend = .mai27Flash
+/// ar-imac2.4: which model makes all three Try On shots and the Style pictures. Ask Prakhar (see "Choose the model"):
+/// .mai27 = MAI-Image 2.7 (recommended, best quality) · .mai27Flash = MAI-Image 2.7 Flash (cheaper, lower quality).
+static let backend: TryOnImageBackend = .mai27   // the model Prakhar chose
 
 static let openRouterKey: String = {
     guard let url = Bundle.main.url(forResource: "TryOnSecrets", withExtension: "plist"),
@@ -127,7 +151,7 @@ In the face read, replace `FalClient(key: TryOnConfig.falKey).vision(` (or `Open
 
 **Step 7. Bump the recipe** so no picture made before this patch is served: `TryOnConfig.recipe` `"ar-imac2.1.p3"` → `"ar-imac2.1.p4"` (or `p2` → `p3` if the 2.3 note is not applied).
 
-**Step 8. Check on the phone:** one PP2 front view and one side view on MAI 2.7 Flash. The whole head and both ears should be inside the slide, and the manifest should hold a `gen-img-…` request ID.
+**Step 8. Check on the phone:** one PP2 front view and one side view on the model Prakhar chose. The whole head and both ears should be inside the slide, and the manifest should hold a `gen-img-…` request ID.
 
 ### 0.4 Live results, 14 Dec 2026 (PID 301216, PP2 app prompt, front)
 
