@@ -18,16 +18,26 @@ Started 15 Dec 2026.
 
 What fits in 48 GB: models up to about 20B parameters in bf16, about 30–40B in fp8, and larger ones only in 4-bit. A 30B model needs fp8 or 4-bit weights.
 
-## 2. Model tracker
+## 2. Model tracker (updated 15 Dec 2026)
 
-| # | Model | Size | Licence | Status | Notes |
-|---|---|---|---|---|---|
-| 1 | **FLUX** (retest) | FLUX.2 [dev] 32B, FLUX.2 Klein 4B / 9B | dev: non-commercial; Klein 4B: Apache-2.0 | To test | Tested before and it was weak (Klein scored ArcFace 0.509 in Round 4). Retest with the current process: locked studio pose, multi-reference input, then **QLoRA per PID** on the highest-volume frames (the CTO split plan). |
-| 2 | **MiniMax "H3"** | ~30B | To confirm | To test | Exact Hugging Face repo still to confirm. A 30B model needs fp8 or 4-bit weights to fit in 48 GB. |
-| 3 | **Ideogram** | ? | To confirm | To check | Find out whether Ideogram has open weights at all. As far as we know it is API-only, and if so it moves to the API comparison. |
-| — | Qwen Image Edit 2511 (baseline) | 20B | Apache-2.0 | Tested, Round 4 | Best open model so far: ArcFace **0.734** at about $0.03 on fal. The open models above have to beat this. |
+Test in this order. Every model gets a 1 PID × 3 shot sample first.
 
-Add a row here before testing any new model. Change Status to `Running`, `Done` or `Dropped` with the date.
+| # | Model (exact build) | Size | Fits the 48 GB L40S? | Editing / references | Licence (for Lenskart) | Status |
+|---|---|---|---|---|---|---|
+| 1 | **FLUX 3 Image Klein**: `black-forest-labs/flux-3-image-klein` (distilled, fast) + `flux-3-image-klein-base` (for per-PID LoRA training) | 5.6B; bf16 DiT 11.1 GB + text encoder 8.9 GB | ✅ Fits whole in bf16, with room left to train a LoRA | Edits, up to 10 reference images (face + frame shots), bounding-box edits | FLUX Kommunity licence: free only under $5M revenue, so Lenskart needs a BFL licence for production. Gated on HF. | To test |
+| 2 | **Ideogram 4.6 Dev**: `ideogram-ai/Ideogram-4.6-dev` (fp8 / nf4 builds also exist) | 9.3B; bf16 DiT 18.6 GB + text encoder 16.3 GB | ✅ bf16 fits (~35 GB) | Image editing, keeps untouched detail | Non-commercial weights; business use only under $1M revenue, so production needs a sales contract. Gated on HF. Released 9 Dec 2026. | To test |
+| 3 | **MiniMax H3 Image**: `MiniMaxAI/MiniMax-H3-Image`, run as `Comfy-Org/MiniMax-H3-Image` int8 | 33.1B DiT (bf16 66 GB) + 32B text encoder (67 GB). Comfy int8: DiT 21 GB (pruned) + text encoder 27 GB | ⚠️ Only int8 / GGUF builds, loaded one after the other (text encoder, then DiT). Server RAM (31 GB) is tight. | Edits one or more reference images, 6 steps, no CFG | MiniMax community licence: over $1M revenue needs written approval from MiniMax, and products must show "MiniMax-H3-Image". | To test |
+| 4 | **Ming-Image 0.2 Design**: `inclusionAI/Ming-Image-0.2-Design` | 6B DiT; 53 GB of weights in total (MoE connector) | ⚠️ Validated on an 80 GB GPU, so it may not fit | Text-to-image for graphic design (UI, posters, e-commerce, text). **No photo editing.** | MIT, free for commercial use | Low priority: likely unsuitable for try-on; test once for design assets |
+| — | Qwen Image Edit 2511 (baseline) | 20B | ✅ | Edits | Apache-2.0 | Done, Round 4: ArcFace **0.734**. The open models must beat this. |
+| — | MAI-Image 2.7 (API reference) | — | API | Edits | Paid API | ArcFace 0.82 at $0.035–0.068 per image |
+
+Notes:
+- **Why FLUX 3 Klein is the FLUX to test:** it's the newest open FLUX (Oct 2026). Black Forest Labs reports it beats FLUX.2 Klein 9B at editing with fewer parameters. It takes face and frame reference images together, and its `-base` build is made for fine-tuning, which fits the per-PID QLoRA plan. Older FLUX.2 Klein builds are 9B (non-commercial) or 4B (Apache-2.0).
+- **The L40S is an Ada GPU:** it runs FP8 and INT8 natively but **not NVFP4** (Blackwell only). Skip `nvfp4` files.
+- **Gated models** (FLUX 3 Klein, Ideogram 4.6 Dev) need a Hugging Face account that has accepted each model's terms, plus a read token in `HF_TOKEN` on the server.
+- **Licences:** testing for evaluation is fine. For production, only Ming (MIT) and Qwen Image Edit (Apache-2.0) are free for a company of Lenskart's size. FLUX 3, Ideogram and MiniMax each need a commercial agreement.
+- **Disk:** about 160 GB for all four models in the builds above (464 GB free).
+- **Runner:** ComfyUI on the L40S supports all four (Ideogram 4.6 support was added on its release day). For batch scoring, Claude calls ComfyUI workflows through its API.
 
 ## 3. How each model is tested
 
@@ -92,6 +102,9 @@ The Mac cannot run the 20–30B test models. Use it only to check flags and clie
 - [x] GPU server login received (15 Dec). The server is an L40S with 46 GB VRAM, Ubuntu 24.04, 16 cores, 31 GB RAM and 464 GB disk. PyTorch CUDA works.
 - [x] vLLM serving on the L40S (15 Dec). vLLM 0.35.0 with a user-space C compiler (zig) for Triton, no sudo needed. Safe and full-speed modes both pass, and the laptop reaches it through the SSH tunnel.
 - [ ] ComfyUI on the L40S for the image models (vLLM is kept for the local LLM later)
-- [ ] FLUX retest: 1 PID × 3 shots sample
-- [ ] MiniMax H3: model repo confirmed, sample
-- [ ] Ideogram: open weights found or not
+- [x] Test list confirmed (15 Dec): FLUX 3 Image Klein, Ideogram 4.6 Dev, MiniMax H3 Image, Ming-Image 0.2 Design
+- [ ] HF account: accept the FLUX 3 Klein + Ideogram 4.6 Dev terms, put the read token in `HF_TOKEN` on the server
+- [ ] FLUX 3 Image Klein: 1 PID × 3 shots sample
+- [ ] Ideogram 4.6 Dev: sample
+- [ ] MiniMax H3 Image (int8): sample
+- [ ] Ming-Image 0.2 Design: one design-asset test
