@@ -8,6 +8,7 @@ AR-iMac 2.4 extends [`ar-imac2.3/`](../ar-imac2.3/README.md) with:
 2. **Dual key paths** (OpenRouter for instant POC testing **or** direct Microsoft Foundry / Azure AI for production enterprise rates).
 3. **Full generation + master tracking endpoints** capturing exact **tokens and USD cost per generation**, per-key spend, and team-wide workspace activity.
 4. **v2.4.1 (14 Dec 2026): checked against the LK2.0 V1.3 code and run live.** Fixes the face coming out too close (Apple Vision framing check + the right aspect ratio), the empty generation ID, wrong GPT model IDs, and adds the face read on the OpenRouter key. **Read [section 0](#0-v241-what-was-wrong-in-24-and-what-to-change-in-the-app) first.**
+5. **Open-source model testing (started 15 Dec 2026):** FLUX, MiniMax H3 and Ideogram tested on our own NVIDIA L40 (48 GB) GPU and served through vLLM. Plan and model tracker: [`open-source-testing/`](open-source-testing/README.md).
 
 > **Security notice:** **Never commit any API key** (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, Azure keys, or OpenRouter Management Keys) into git. Always load keys via `TryOnSecrets.plist` (gitignored), Keychain, or `.env`.
 
