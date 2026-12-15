@@ -50,9 +50,17 @@ Results go in `open-source-testing/results/<model>/<date>/`, with a short `RESUL
 ### On the L40 server (Linux, CUDA)
 
 ```bash
-python3 -m venv ~/vllm && source ~/vllm/bin/activate
-pip install -U vllm            # Linux CUDA wheel
-vllm serve <hf-model-id> --host 127.0.0.1 --port 8000 \
+# What worked on our L40S (Ubuntu 24.04, no sudo, no gcc on the box):
+~/.local/bin/uv python install 3.12
+~/.local/bin/uv venv ~/vllm-env2 --python 3.12 --managed-python   # uv's Python ships Python.h
+~/.local/bin/uv pip install --python ~/vllm-env2/bin/python vllm ziglang
+mkdir -p ~/bin
+printf '#!/bin/sh\nexec "$HOME/vllm-env2/bin/python" -m ziglang cc "$@"\n'  > ~/bin/cc
+printf '#!/bin/sh\nexec "$HOME/vllm-env2/bin/python" -m ziglang c++ "$@"\n' > ~/bin/c++
+chmod +x ~/bin/cc ~/bin/c++
+# Triton needs a C compiler at startup, so always pass CC/CXX:
+CC=$HOME/bin/cc CXX=$HOME/bin/c++ PATH=$HOME/bin:$PATH \
+  ~/vllm-env2/bin/vllm serve <hf-model-id> --host 127.0.0.1 --port 8000 \
   --gpu-memory-utilization 0.90 --max-model-len 8192
 ```
 
@@ -81,8 +89,9 @@ The Mac cannot run the 20–30B test models. Use it only to check flags and clie
 
 - [x] Sub-project created, model list started (15 Dec 2026)
 - [x] vLLM + vllm-metal installed on the Mac
-- [ ] GPU server login received, `.env` filled in
-- [ ] vLLM installed on the L40, `/v1/models` answers through the SSH tunnel
+- [x] GPU server login received (15 Dec). The server is an L40S with 46 GB VRAM, Ubuntu 24.04, 16 cores, 31 GB RAM and 464 GB disk. PyTorch CUDA works.
+- [x] vLLM serving on the L40S (15 Dec). vLLM 0.35.0 with a user-space C compiler (zig) for Triton, no sudo needed. Safe and full-speed modes both pass, and the laptop reaches it through the SSH tunnel.
+- [ ] ComfyUI on the L40S for the image models (vLLM is kept for the local LLM later)
 - [ ] FLUX retest: 1 PID × 3 shots sample
 - [ ] MiniMax H3: model repo confirmed, sample
 - [ ] Ideogram: open weights found or not
